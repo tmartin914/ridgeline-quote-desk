@@ -17,7 +17,7 @@ python3 -m venv .venv
 .venv/bin/python run_pipeline.py            # every file in rfqs/ -> outputs/<rfq>.json
 .venv/bin/python run_pipeline.py rfqs/rfq_01_email.txt   # one RFQ
 .venv/bin/python evaluate.py                # compare outputs/ with answer_key/ -> evaluation/results.json
-.venv/bin/python -m pytest -q               # 71 tests
+.venv/bin/python -m pytest -q               # 73 tests
 python check_submission.py                  # format checks + submission zip
 ```
 
@@ -38,8 +38,8 @@ The pipeline has four stages. Each source format has its own reader, and every r
    - "Same … as last order" is never guessed: flagged `needs_human_review`, with the plausible products listed in the note.
 4. **Match** (`matching.py`), in this order:
    1. A Ridgeline part number written on the line (`ridgeline_part_number`, 0.99).
-   2. The competitor cross-reference sheet (`cross_reference`, 0.97). Discontinued targets are replaced by `replaced_by` (`discontinued_replaced`). Duplicate rows (`NF-610338`), "close sub", "pkg qty differs" and unverified rows lower confidence and add flags. The result is checked against the customer's own description: agreement clears an unverified-row flag, a disagreement is flagged.
-   3. Description match (`description`). Specs are pulled from both the RFQ text and the catalog descriptions with the same extractor: bearing size and seal (2RS/ZZ, "sealed"/"shielded"), V-belt section, screw diameter/pitch/length/grade, O-ring dash size, glove type and size, motor HP, gasket and valve size and material, filter micron and media, JIC fitting size and shape, food-grade grease. A product whose spec disagrees is excluded. The score is 0.7 × spec agreement + 0.3 × IDF-weighted word overlap. A near tie is `ambiguous_match` unless exactly one tied product is sold in the customer's unit. A best score under 0.35 is `not_carried`.
+   2. The competitor cross-reference sheet (`cross_reference`, 0.97). Discontinued targets are replaced by `replaced_by` (`discontinued_replaced`). Duplicate rows (`NF-610338`), "close sub", "pkg qty differs" and unverified rows lower confidence and add flags; rows last verified more than 3 years ago lose a little confidence. The result is checked against the customer's own description: agreement clears an unverified-row flag, a disagreement is flagged.
+   3. Description match (`description`). Specs are pulled from both the RFQ text and the catalog descriptions with the same extractor: bearing size and seal (2RS/ZZ, "sealed"/"shielded"), V-belt section, screw diameter/pitch/length/grade, O-ring dash size, glove type and size, motor HP, gasket and valve size and material, filter micron and media, JIC fitting size and shape, food-grade grease. A product whose spec disagrees is excluded. The score is 0.7 × spec agreement + 0.3 × IDF-weighted word overlap. A near tie is `ambiguous_match` unless exactly one tied product is sold in the customer's unit. A best score under 0.35 is `not_carried`. A match on words alone (no specs to confirm it) is capped at 0.7, so it always goes to review: nothing would contradict "hydraulic oil AW68" matching the only AW46 we carry. Discontinued products are never proposed from a description.
 
 **Review policy.** A line has `needs_review: true` when it has any flag, no part number, no quantity, or confidence below **0.8**. Units default to the product's selling unit. Loose counts convert to boxes when the pack size divides evenly (300 bolts → 3 BX of 100, flagged `unit_conversion`). Container units convert when the product is sold as that container (PAIL → EA).
 
@@ -83,9 +83,9 @@ A line skips review only if it has a part number, a quantity, **no flags**, and 
 | 0.95 | 12 / 0 | 13 / 0 |
 
 - **Confidence separates well.** Correct, unflagged lines sit at 0.89–0.99. Errors and doubtful lines sit at ≤ 0.51, and they are flagged as well. Any threshold in that gap catches every error in this data.
-- **Higher thresholds only add review work.** At 0.9 the correct glove match (0.89) goes to review. At 0.95, four correct cross-reference matches verified before 2024 (0.92) go to review, raising the review rate from 16% to 37% while catching nothing.
+- **Higher thresholds only add review work.** At 0.9 the correct glove match (0.89) goes to review. At 0.95, four correct cross-reference matches last verified more than 3 years ago (0.92) go to review, raising the review rate from 16% to 37% while catching nothing.
 - **0.8 sits below every clean confident match**, with headroom for real-world wording.
-- **It stays above the pipeline's own inferences.** The unit tie-break ("a few boxes" → disposable gloves) is set to 0.75, and description matches with only partial spec agreement land around 0.6–0.8, so both go to review.
+- **It stays above the pipeline's own inferences.** The unit tie-break ("a few boxes" → disposable gloves) is set to 0.75, word-only matches are capped at 0.7, and description matches with only partial spec agreement land around 0.6–0.8, so all of them go to review.
 - **0.8 is a starting point, not a final answer.** With 19 labeled lines the right cutoff is somewhere between 0.52 and 0.88. Re-tune it on the larger labeled set below, targeting something like "at most 1 wrong auto-accepted line per 500".
 
 ### Growing the labeled set from past RFQs and quotes
@@ -99,7 +99,7 @@ Ridgeline already has the labels: every past quote is a human-made answer key fo
 5. **Keep it honest.** Split by time and customer so the test set is never used to write rules, and freeze a held-out set. Have a second specialist label a subset to measure agreement; that agreement is the realistic ceiling.
 6. **Keep growing it in production.** Every approved draft is a new labeled example, and every specialist edit is a labeled correction. Corrections to competitor numbers become new cross-reference rows with a `last_verified` date. Track override rate per match method and confidence band each week, and re-tune the threshold from those numbers.
 
-Unit tests (`tests/`, 71) cover every quantity pattern, the email and table readers, spec extraction, cross-reference edge cases, line references, thread changes and stubs. `rfq_05` and `rfq_06` have no key; their drafts were checked by hand and pinned with tests.
+Unit tests (`tests/`, 73) cover every quantity pattern, the email and table readers, spec extraction, cross-reference edge cases, line references, thread changes and stubs. `rfq_05` and `rfq_06` have no key; their drafts were checked by hand and pinned with tests.
 
 ## Production
 

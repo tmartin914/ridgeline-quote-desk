@@ -11,6 +11,7 @@ import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
+from datetime import date
 from typing import Dict, List, Optional, Tuple
 
 from . import schema
@@ -21,6 +22,8 @@ DESCRIPTION_MATCH_MIN = 0.6     # below this a description match is only a sugge
 NOT_CARRIED_MAX = 0.35          # below this nothing in the catalog resembles the line
 AMBIGUOUS_MARGIN = 0.05         # runner-up this close to the best match means ambiguous
 DESCRIPTION_CONFIDENCE_CAP = 0.95
+WORD_ONLY_CONFIDENCE_CAP = 0.7  # below the review threshold: word overlap alone never skips review
+XREF_STALE_AFTER_DAYS = 3 * 365
 
 _RL_PART = re.compile(r"\bRL\d{6}\b", re.I)
 _COMPETITOR_LIKE = re.compile(r"^(?:[A-Z]{2,4}-[A-Z0-9-]*\d[A-Z0-9-]*|[A-Z]{2,4}\d{5,})$")
@@ -259,6 +262,15 @@ def _check_against_description(result: MatchResult, description: str):
         result.confidence = round(result.confidence + 0.1, 2)
 
 
+def is_stale(last_verified: str, today: Optional[date] = None) -> bool:
+    """A cross-reference row not verified within XREF_STALE_AFTER_DAYS."""
+    try:
+        verified = date.fromisoformat(last_verified)
+    except ValueError:
+        return True
+    return ((today or date.today()) - verified).days > XREF_STALE_AFTER_DAYS
+
+
 def _cross_reference(refs: List[CrossRef], catalog: Catalog) -> MatchResult:
     result = MatchResult(method="cross_reference", confidence=0.97)
     targets = sorted({r.ridgeline_part_number for r in refs})
@@ -284,7 +296,7 @@ def _cross_reference(refs: List[CrossRef], catalog: Catalog) -> MatchResult:
     if not ref.last_verified:
         result.flags.append(schema.XREF_UNVERIFIED)
         result.confidence -= 0.1
-    elif ref.last_verified < "2024-01-01":
+    elif is_stale(ref.last_verified):
         result.confidence -= 0.05
 
     product = catalog.products.get(ref.ridgeline_part_number)
@@ -319,6 +331,10 @@ def _description_match(text: str, unit: Optional[str], index: DescriptionIndex) 
 
     best_score, best = scored[0]
     confidence = min(best_score, DESCRIPTION_CONFIDENCE_CAP)
+    if not extract_specs(text):
+        # Nothing to contradict a word-only match, e.g. "hydraulic oil AW68" vs the only AW46 we carry.
+        confidence = min(confidence, WORD_ONLY_CONFIDENCE_CAP)
+        result.notes.append("Matched on words only; no product specs to confirm it.")
     close = [sp for sp in scored if best_score - sp[0] <= AMBIGUOUS_MARGIN]
     if len(close) > 1:
         same_unit = [sp for sp in close if unit and sp[1].unit == unit]

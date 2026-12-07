@@ -1,5 +1,6 @@
 """Build a reviewable draft quote from an RFQ."""
 
+import logging
 import re
 from pathlib import Path
 from typing import List, Optional
@@ -16,6 +17,8 @@ from .sources.table import AS_WRITTEN_PART, AS_WRITTEN_PART_AND_DESC, extract_ta
 from .sources.xlsx import read_xlsx
 
 REVIEW_THRESHOLD = 0.8
+
+log = logging.getLogger(__name__)
 
 _PACK_SIZE = re.compile(r"\b(?:box|case|pack|bag) of (\d+)\b", re.I)
 
@@ -243,4 +246,5 @@ def build_draft(path: Path, catalog: Catalog, index: DescriptionIndex) -> DraftQ
     try:
         return _read_draft(path, catalog, index)
     except Exception as exc:  # a corrupt file must not stop the rest of the batch
+        log.exception("failed to read %s; writing a stub for manual entry", path.name)
         return build_stub(path.stem, f"could not read {path.name} ({type(exc).__name__}: {exc}); needs manual entry")

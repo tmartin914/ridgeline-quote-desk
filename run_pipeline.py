@@ -6,6 +6,7 @@
 
 import argparse
 import json
+import logging
 import sys
 from pathlib import Path
 
@@ -21,6 +22,7 @@ def main(argv=None) -> int:
     parser.add_argument("rfqs", nargs="*", type=Path, help="RFQ files (default: all of rfqs/)")
     parser.add_argument("--out", type=Path, default=ROOT / "outputs")
     args = parser.parse_args(argv)
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(name)s: %(message)s")
 
     catalog = Catalog()
     index = DescriptionIndex(list(catalog.products.values()))

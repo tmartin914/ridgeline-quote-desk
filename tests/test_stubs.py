@@ -43,7 +43,9 @@ def test_unsupported_types_are_stubbed(tmp_path, deps, name, reason):
     _assert_stub(build_draft(path, *deps), path.stem, reason)
 
 
-def test_corrupt_file_is_stubbed_not_crashed(tmp_path, deps):
+def test_corrupt_file_is_stubbed_not_crashed(tmp_path, deps, caplog):
     path = tmp_path / "broken.pdf"
     path.write_bytes(b"not really a pdf")
     _assert_stub(build_draft(path, *deps), "broken", "could not read broken.pdf")
+    assert "failed to read broken.pdf" in caplog.text
+    assert caplog.records[-1].exc_info is not None

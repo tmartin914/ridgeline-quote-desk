@@ -1,9 +1,11 @@
+from datetime import date
+
 import pytest
 
 from quote_desk import schema
 from quote_desk.catalog import Catalog
 from quote_desk.lines import parse_line
-from quote_desk.matching import DescriptionIndex, extract_specs, match_line
+from quote_desk.matching import DescriptionIndex, extract_specs, is_stale, match_line
 
 
 @pytest.fixture(scope="module")
@@ -69,6 +71,21 @@ def test_description_match_never_proposes_discontinued_products(catalog, index):
     result = match("JIC -08 x 1/2 NPT 90 elbow", catalog, index)
     assert result.part.part_number == "RL120374"
     assert schema.AMBIGUOUS_MATCH not in result.flags
+
+
+def test_word_only_match_never_skips_review(catalog, index):
+    result = match("hydraulic oil x 2", catalog, index)
+    assert result.part is not None
+    assert result.confidence < 0.8
+    assert "words only" in " ".join(result.notes)
+
+
+def test_cross_reference_staleness_is_age_based():
+    today = date(2026, 12, 7)
+    assert not is_stale("2025-01-22", today)
+    assert not is_stale("2024-06-03", today)
+    assert is_stale("2023-02-14", today)
+    assert is_stale("not a date", today)
 
 
 def test_reference_to_previous_order_is_not_guessed(catalog, index):
