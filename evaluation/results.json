@@ -5,6 +5,7 @@
   "match_recall": 1.0,
   "additional_metrics": {
     "answer_key_lines": 19,
+    "as_written_exact": 1.0,
     "match_method_accuracy": 1.0,
     "flagged_lines_sent_to_review": 1.0,
     "clean_lines_passed_without_review": 1.0,
@@ -13,6 +14,276 @@
       "rfq_02_clearwater": "6/6 part numbers right",
       "rfq_03_tricounty": "8/8 part numbers right"
     },
-    "mismatches": []
+    "mismatches": [],
+    "threshold_sweep": [
+      {
+        "threshold": 0.5,
+        "lines": 19,
+        "auto_accepted": 16,
+        "review_rate": 0.1579,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      },
+      {
+        "threshold": 0.6,
+        "lines": 19,
+        "auto_accepted": 16,
+        "review_rate": 0.1579,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      },
+      {
+        "threshold": 0.7,
+        "lines": 19,
+        "auto_accepted": 16,
+        "review_rate": 0.1579,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      },
+      {
+        "threshold": 0.75,
+        "lines": 19,
+        "auto_accepted": 16,
+        "review_rate": 0.1579,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      },
+      {
+        "threshold": 0.8,
+        "lines": 19,
+        "auto_accepted": 16,
+        "review_rate": 0.1579,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      },
+      {
+        "threshold": 0.85,
+        "lines": 19,
+        "auto_accepted": 16,
+        "review_rate": 0.1579,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      },
+      {
+        "threshold": 0.9,
+        "lines": 19,
+        "auto_accepted": 16,
+        "review_rate": 0.1579,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      },
+      {
+        "threshold": 0.95,
+        "lines": 19,
+        "auto_accepted": 12,
+        "review_rate": 0.3684,
+        "wrong_auto_accepted": 0,
+        "auto_accept_precision": 1.0
+      }
+    ],
+    "description_only": {
+      "lines": 16,
+      "top1_accuracy": 0.9375,
+      "threshold_sweep": [
+        {
+          "threshold": 0.5,
+          "lines": 16,
+          "auto_accepted": 14,
+          "review_rate": 0.125,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        },
+        {
+          "threshold": 0.6,
+          "lines": 16,
+          "auto_accepted": 14,
+          "review_rate": 0.125,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        },
+        {
+          "threshold": 0.7,
+          "lines": 16,
+          "auto_accepted": 14,
+          "review_rate": 0.125,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        },
+        {
+          "threshold": 0.75,
+          "lines": 16,
+          "auto_accepted": 14,
+          "review_rate": 0.125,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        },
+        {
+          "threshold": 0.8,
+          "lines": 16,
+          "auto_accepted": 14,
+          "review_rate": 0.125,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        },
+        {
+          "threshold": 0.85,
+          "lines": 16,
+          "auto_accepted": 14,
+          "review_rate": 0.125,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        },
+        {
+          "threshold": 0.9,
+          "lines": 16,
+          "auto_accepted": 13,
+          "review_rate": 0.1875,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        },
+        {
+          "threshold": 0.95,
+          "lines": 16,
+          "auto_accepted": 13,
+          "review_rate": 0.1875,
+          "wrong_auto_accepted": 0,
+          "auto_accept_precision": 1.0
+        }
+      ],
+      "lines_detail": [
+        {
+          "where": "rfq_01_email line 1",
+          "description": "6204-2RS bearings",
+          "expected": "RL171482",
+          "got": "RL171482",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_01_email line 2",
+          "description": "A42 v-belts",
+          "expected": "RL112676",
+          "got": "RL112676",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_01_email line 4",
+          "description": "1/2-13 x 2\" grade 8 hex bolts",
+          "expected": "RL165435",
+          "got": "RL165435",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_02_clearwater line 1",
+          "description": "Ball bearing 6206 ZZ shielded",
+          "expected": "RL178907",
+          "got": "RL178907",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_02_clearwater line 2",
+          "description": "V-belt B55",
+          "expected": "RL125203",
+          "got": "RL125203",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_02_clearwater line 3",
+          "description": "JIC -08 x 1/2 NPT 90 elbow",
+          "expected": "RL120374",
+          "got": "RL120374",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_02_clearwater line 4",
+          "description": "Hyd. return element 10 micron cellulose",
+          "expected": "RL194646",
+          "got": "RL194646",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_02_clearwater line 5",
+          "description": "Cut resistant glove A4, Large",
+          "expected": "RL131850",
+          "got": "RL131850",
+          "confidence": 0.89,
+          "flags": []
+        },
+        {
+          "where": "rfq_02_clearwater line 6",
+          "description": "1\" ball valve, 316 SS, full port",
+          "expected": "RL185180",
+          "got": "RL185180",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_03_tricounty line 1",
+          "description": "3/4 brass ball valve FP",
+          "expected": "RL134741",
+          "got": "RL134741",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_03_tricounty line 2",
+          "description": "1\" brass ball valve FP",
+          "expected": "RL179507",
+          "got": "RL179507",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_03_tricounty line 3",
+          "description": "1/2\" brass ball valve FP",
+          "expected": "RL172063",
+          "got": "RL172063",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_03_tricounty line 4",
+          "description": "2\" flange gasket 150#",
+          "expected": "RL118373",
+          "got": "RL118373",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_03_tricounty line 5",
+          "description": "3\" flange gasket 150#",
+          "expected": "RL124050",
+          "got": "RL124050",
+          "confidence": 0.95,
+          "flags": []
+        },
+        {
+          "where": "rfq_03_tricounty line 6",
+          "description": "AW46 hyd oil 5 gal",
+          "expected": "RL107944",
+          "got": "RL107944",
+          "confidence": 0.51,
+          "flags": [
+            "low_confidence"
+          ]
+        },
+        {
+          "where": "rfq_03_tricounty line 7",
+          "description": "20x20x2 pleated filter MERV 8",
+          "expected": "RL149009",
+          "got": "RL139117",
+          "confidence": 0.5,
+          "flags": [
+            "ambiguous_match"
+          ]
+        }
+      ]
+    }
   }
 }

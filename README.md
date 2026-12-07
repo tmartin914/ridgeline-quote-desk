@@ -17,7 +17,7 @@ python3 -m venv .venv
 .venv/bin/python run_pipeline.py            # every file in rfqs/ -> outputs/<rfq>.json
 .venv/bin/python run_pipeline.py rfqs/rfq_01_email.txt   # one RFQ
 .venv/bin/python evaluate.py                # compare outputs/ with answer_key/ -> evaluation/results.json
-.venv/bin/python -m pytest -q               # 70 tests
+.venv/bin/python -m pytest -q               # 71 tests
 python check_submission.py                  # format checks + submission zip
 ```
 
@@ -51,24 +51,55 @@ The pipeline has four stages. Each source format has its own reader, and every r
 
 ## Evaluation
 
-`evaluate.py` pairs output lines with answer-key lines by line number and writes `evaluation/results.json`:
+`.venv/bin/python evaluate.py` scores `outputs/` against the three answer keys only (19 lines), prints the metrics and writes `evaluation/results.json`. Lines are paired by line number.
 
-| Metric | Value | Definition |
+### Metrics and why these
+
+| Metric | Value | Why it matters |
 |---|---|---|
-| `extraction_accuracy` | 1.0 | answer-key lines whose quantity **and** unit we reproduced (19 lines, 3 RFQs) |
-| `match_precision` | 1.0 | of lines where we proposed a part number, share that is correct |
-| `match_recall` | 1.0 | of lines with an expected part number, share we found |
-| `match_method_accuracy` | 1.0 | `match_method` equals the key's |
-| `flagged_lines_sent_to_review` | 1.0 | key lines with flags that we sent to review |
-| `clean_lines_passed_without_review` | 1.0 | key lines without flags that we did **not** send to review |
-| `threshold` | 0.8 | confidence below which a line goes to review |
+| `extraction_accuracy` | 1.00 | Quantity **and** unit both right. A wrong quantity is as costly as a wrong part, so they are scored together. |
+| `match_precision` | 1.00 | Of the part numbers we proposed, the share that is right. A wrong proposal that looks confident is the expensive error: the specialist may approve it. |
+| `match_recall` | 1.00 | Of the lines that have a correct part, the share we found. Misses only cost typing time, because they arrive flagged. |
+| `flagged_lines_sent_to_review` | 1.00 | Every line the key flags (previous order, discontinued, not carried) reached a human. |
+| `clean_lines_passed_without_review` | 1.00 | Lines that needed no human weren't sent to one; this is the time saved. |
+| `match_method_accuracy`, `as_written_exact` | 1.00 | Agreement with the key's field values. |
 
-Honest limits:
-- The answer key is small (19 lines) and the rules were developed while looking at it, so these numbers measure fit, not generalization.
-- `rfq_05` and `rfq_06` have no key. Their drafts were reviewed by hand and pinned with tests (`tests/test_amendments.py`, `tests/test_rfq_06_messy.py`).
-- The real test is a held-out sample of production RFQs: measure the review rate, how often specialists override a line, and the time per RFQ.
+Precision matters more than recall here. A person approves every quote, so the failure that matters is a confident, wrong line that a busy specialist passes. A miss just costs the typing the pipeline was meant to save. That's why the pipeline flags instead of guessing, and why the threshold is judged by **wrong lines that skip review**.
 
-Unit tests (`tests/`) cover every quantity pattern, the email and table readers, spec extraction, cross-reference edge cases (duplicates, discontinued parts, unverified rows, description conflicts), line references, thread changes and stubs.
+### Stress test: description only
+
+All 19 lines are right, so a sweep over the real outputs can't tell thresholds apart. `evaluate.py` therefore also re-runs the 16 key lines that have a correct part **with part numbers removed**, forcing every line through the description fallback. That is the path the pipeline will depend on whenever the half-maintained cross-reference sheet lacks a competitor number.
+
+Result: top-1 accuracy is 15/16. The one wrong line (pleated air filter `20x20x2 MERV 8`) and the one weak line (`AW46 hyd oil 5 gal`, 0.51) both come out flagged at about 0.5. Every other line scores 0.89–0.95. The test also exposed a real bug, now fixed: discontinued products were candidates in the description match. I deliberately did **not** add air-filter or oil spec rules to fix those two lines. That would tune the rules to the key and make this test uninformative.
+
+### Choosing the review threshold: 0.8
+
+A line skips review only if it has a part number, a quantity, **no flags**, and confidence ≥ threshold. Flags handle the known risk cases (discontinued, ambiguous, previous order, unit conversion, thread change) at any confidence. The threshold decides the remaining, unflagged lines. Lines skipping review, by threshold:
+
+| Threshold | Real outputs (19): auto / wrong | Description only (16): auto / wrong |
+|---|---|---|
+| 0.50 – 0.85 | 16 / 0 | 14 / 0 |
+| 0.90 | 16 / 0 | 13 / 0 |
+| 0.95 | 12 / 0 | 13 / 0 |
+
+- **Confidence separates well.** Correct, unflagged lines sit at 0.89–0.99. Errors and doubtful lines sit at ≤ 0.51, and they are flagged as well. Any threshold in that gap catches every error in this data.
+- **Higher thresholds only add review work.** At 0.9 the correct glove match (0.89) goes to review. At 0.95, four correct cross-reference matches verified before 2024 (0.92) go to review, raising the review rate from 16% to 37% while catching nothing.
+- **0.8 sits below every clean confident match**, with headroom for real-world wording.
+- **It stays above the pipeline's own inferences.** The unit tie-break ("a few boxes" → disposable gloves) is set to 0.75, and description matches with only partial spec agreement land around 0.6–0.8, so both go to review.
+- **0.8 is a starting point, not a final answer.** With 19 labeled lines the right cutoff is somewhere between 0.52 and 0.88. Re-tune it on the larger labeled set below, targeting something like "at most 1 wrong auto-accepted line per 500".
+
+### Growing the labeled set from past RFQs and quotes
+
+Ridgeline already has the labels: every past quote is a human-made answer key for the RFQ it replied to.
+
+1. **Pair RFQs with quotes.** Join the quote inbox to the quoting system using the email thread ID, the customer's RFQ number (e.g. `CB-RFQ-2026-0418`, `TCWD-26-117`), or customer plus a date window.
+2. **Align lines.** Run the pipeline on the old RFQ, then align its lines to the quote's lines by quantity, part-number tokens and description similarity. Each aligned pair gives `as_written` → quantity, unit, Ridgeline part number. Quote lines with no RFQ line, and RFQ lines that weren't quoted, are labeled too (`not_carried`, cancelled, substitution).
+3. **Have a specialist adjudicate the doubtful pairs.** Accept confident alignments as labels (spot-check about 10%), and send low-confidence ones to a specialist. A quote shows what was **sold**, which may be a substitute, so label "exact match" vs "accepted substitute" separately.
+4. **Sample for coverage, not volume.** Stratify by source format (email, PDF, Excel, photo, forwarded chain), customer, product category and match path (RL number / cross-reference / description). Over-sample the hard cases: the formats that broke the RPA bot, and lines the pipeline flags. About 200 RFQs (roughly 2,000 lines) puts precision within about ±2%.
+5. **Keep it honest.** Split by time and customer so the test set is never used to write rules, and freeze a held-out set. Have a second specialist label a subset to measure agreement; that agreement is the realistic ceiling.
+6. **Keep growing it in production.** Every approved draft is a new labeled example, and every specialist edit is a labeled correction. Corrections to competitor numbers become new cross-reference rows with a `last_verified` date. Track override rate per match method and confidence band each week, and re-tune the threshold from those numbers.
+
+Unit tests (`tests/`, 71) cover every quantity pattern, the email and table readers, spec extraction, cross-reference edge cases, line references, thread changes and stubs. `rfq_05` and `rfq_06` have no key; their drafts were checked by hand and pinned with tests.
 
 ## Production
 

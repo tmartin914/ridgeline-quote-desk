@@ -65,6 +65,12 @@ def test_unknown_competitor_part_matched_from_description(catalog, index):
     assert (result.part.part_number, result.method, result.flags) == ("RL194646", "description", [])
 
 
+def test_description_match_never_proposes_discontinued_products(catalog, index):
+    result = match("JIC -08 x 1/2 NPT 90 elbow", catalog, index)
+    assert result.part.part_number == "RL120374"
+    assert schema.AMBIGUOUS_MATCH not in result.flags
+
+
 def test_reference_to_previous_order_is_not_guessed(catalog, index):
     result = match("Same grease cartridges as last order, 2 cases", catalog, index)
     assert result.part is None

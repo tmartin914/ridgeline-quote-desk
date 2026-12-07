@@ -189,7 +189,9 @@ def content_words(text: str) -> List[str]:
 
 class DescriptionIndex:
     def __init__(self, products: List[Product]):
-        self.products = products
+        # Discontinued products are reached only through their replacement, never proposed directly.
+        self.products = [p for p in products if p.status == "active"]
+        products = self.products
         self.specs = {p.part_number: extract_specs(p.description) for p in products}
         self.words = {p.part_number: set(content_words(p.description + " " + p.category)) for p in products}
         df = Counter(w for ws in self.words.values() for w in ws)
