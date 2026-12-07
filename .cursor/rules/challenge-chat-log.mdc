@@ -17,6 +17,7 @@ After each response, append to `.chat-history/log.md` using this exact format (n
 
 Rules:
 
+- Create `.chat-history/` and `log.md` if they don't exist.
 - Be precise about `files_affected`; only files explicitly created or modified during that response.
 - Never skip an exchange; every prompt/response pair must be logged.
 - Keep `assistant_response_summary` concise but specific (function names, endpoints, key decisions).
