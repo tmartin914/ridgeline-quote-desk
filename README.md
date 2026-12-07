@@ -103,29 +103,89 @@ Unit tests (`tests/`, 73) cover every quantity pattern, the email and table read
 
 ## Production
 
+Everything runs in one US region. A specialist approves every quote, and prices and stock come only from Ridgeline's existing systems, after matching.
+
 ```mermaid
-flowchart LR
-    A[Quote inbox<br/>email + attachments] --> B[Intake service<br/>store raw RFQ, US region]
-    B --> C{Format router}
-    C -->|text / PDF / XLSX| D[Readers]
-    C -->|photo / scan| E[OCR or vision model<br/>US-hosted]
+flowchart TD
+    A["Quote inbox: email + attachments"] --> B["Intake: store raw RFQ, US region"]
+    B --> C{"Format router"}
+    C -->|"email text, PDF, XLSX"| D["Readers: email, table"]
+    C -->|"photo or scanned PDF"| E["OCR or vision model, US-hosted"]
     E --> D
-    C -->|unknown| S[Stub: needs manual entry]
-    D --> F[Line parser + context<br/>references, thread changes]
-    F --> G[Matcher<br/>RL number, cross-ref, description]
-    G --> H[(Catalog + cross-reference<br/>synced nightly)]
-    G --> I[Draft quote<br/>confidence + flags]
+    C -->|"unknown format"| S["Stub: needs manual entry"]
+    D -->|"reader error"| S
+    D --> F["Parse lines, resolve references and thread changes"]
+    F --> G["Match: RL number, cross-reference, description specs"]
+    H[("Catalog + cross-reference, synced nightly")] --> G
+    G --> I["Draft: confidence + flags per line"]
     S --> I
-    I --> J[Specialist review UI<br/>flagged lines first]
-    J --> K[Pricing + stock<br/>existing systems]
-    K --> L[Specialist approves<br/>and sends]
-    J -->|corrections| M[Feedback store]
-    M -->|new cross-refs, synonyms,<br/>threshold tuning| H
+    I --> J["Review queue: stubs and flagged lines first"]
+    J --> K["Pricing + stock from existing systems"]
+    K --> L["Specialist approves and sends"]
+    J -->|"edits: part, qty, unit, reason"| M[("Corrections store")]
+    M --> N["Proposed cross-ref rows, synonyms, spec rules"]
+    M --> O["Labeled set grows"]
+    N --> P{"Regression gate on labeled set"}
+    O --> P
+    P -->|"precision holds"| H
+    P -->|"precision holds"| G
+    B -.-> Q["Monitoring + alerts"]
+    I -.-> Q
+    J -.-> Q
 ```
 
-- **Human in the loop:** drafts land in a review queue sorted by flagged lines. Approval and sending stay manual. Prices and stock come only from the existing pricing and inventory systems, after matching.
-- **Data residency:** everything runs in a US region; raw RFQs and drafts are stored there. The current pipeline makes no external calls. If OCR or an LLM fallback is added, use a US-region endpoint with no data retention.
-- **Learning from corrections:** when a specialist fixes a match, the competitor number → Ridgeline number pair is proposed for the cross-reference sheet, with a `last_verified` date. This turns the half-maintained sheet into one that improves with use. Recurring wording becomes new synonyms or spec rules.
-- **Monitoring:** per-RFQ review rate, override rate per match method, unparsed or stub rate per source format, and time to quote. A rise in stubs or unparsed lines for one sender is the early warning that broke the RPA bot.
-- **Next steps:** OCR or a vision model for photos and scans (`rfq_04`); a CSV reader that reuses the table reader; an optional LLM fallback only for low-confidence lines and thread changes, with its output still flagged for review; a regression suite of real RFQs added as specialists approve drafts.
-- **Scale:** about 400 RFQs a week is a few per minute at peak. A single worker processes an RFQ in well under a second, so the cost is dominated by review time, which is the number to drive down.
+### When extraction fails or a new format appears
+
+- **Nothing is dropped.** Every file becomes a draft. An unknown format, a scanned page or a reader crash becomes a `stub` with the reason in `note`. The reader error is logged and the raw RFQ is kept, so the file can be re-run once a fix ships.
+- **Failures are contained to the line.** One line that won't parse is flagged; the rest of the RFQ is still drafted. Stubs and flagged lines go to the top of the review queue, where the specialist types them as they do today. The service gets slower, never wrong.
+- **Format changes are less likely to break it.** Table columns are found by header name, not position, and email lines by pattern, not layout. This is the failure that killed the RPA bot.
+- **New formats are detected per sender.** Track each sender's source type, the columns found and the share of lines parsed. A sender whose RFQs suddenly parse worse triggers an alert (below).
+- **The fix path:** add the new sample to the regression set, add a column alias, pattern or reader, re-run the stored RFQs, and deploy only if regression precision holds.
+
+### Monitoring and alerts
+
+| Watch | Alert when |
+|---|---|
+| **Wrong lines that skipped review** (a specialist changes the part or quantity on an unflagged line) | more than 1% of auto-accepted lines in a week, or any one in the first two weeks after launch. This is the metric that protects customers. |
+| Parse rate and stub rate per sender and format | a sender's parse rate falls below half its 4-week average, or 2 RFQs in a row from one sender become stubs. This catches format changes. |
+| Reader errors (logged exceptions) | any spike above baseline; every one is a bug or a new format |
+| Review rate (lines sent to review) | above 40% for a day. The pipeline is saving less time than expected. |
+| Override rate per match method and confidence band | a band's error rate rises above the threshold assumption, so the threshold needs re-tuning |
+| Time from RFQ arriving to draft ready | above 5 minutes at the 95th percentile, or the queue keeps growing |
+| Catalog and cross-reference sync | data more than 24 hours old, or a discontinued part being matched directly |
+| Data residency | any outbound call outside the US region (enforced by egress rules, alerted on denial) |
+
+Business outcome to track weekly: specialist minutes per RFQ (about 75 today, from re-typing plus matching) and time to quote.
+
+### Cost and latency per RFQ
+
+- **Latency (measured):** 1–20 ms per RFQ on the sample files (the PDF is slowest, at 19 ms), plus 145 ms startup. At 40,000 catalog products the index builds in 0.3 s and one description match takes about 54 ms, so a 10-line RFQ takes about 0.5 s. A draft is ready seconds after the email arrives.
+- **Compute:** about 1,700 RFQs a month fit on one small always-on container. That's roughly $50–100 a month, or about **$0.03–0.06 per RFQ**, almost all fixed cost.
+- **OCR, when added (estimate):** managed US-region OCR costs about $0.0015 per page for plain text and $0.015–0.05 per page with tables or forms. Only photos and scans need it, so this is cents per affected RFQ.
+- **Optional LLM fallback (estimate):** used only for unparsed or low-confidence lines and thread changes, around 2,000 tokens per call. That's about $0.01–0.02 per RFQ that needs it. It runs in a US region with no data retention, and its output is always flagged for review.
+- **What actually matters:** about 400 RFQs × 75 minutes is roughly 500 specialist hours a week today. Machine cost is noise next to that. The number to drive down is review minutes per RFQ.
+
+These dollar figures are planning estimates; confirm them against the chosen vendor's US-region pricing.
+
+### How reviewer corrections improve the system
+
+- **Capture structured edits, not free text.** The review UI records the changed part, quantity or unit and a reason: wrong part, accepted substitute, not carried, or customer clarified.
+- **The cross-reference sheet maintains itself.** A competitor number confirmed or corrected by a specialist becomes a proposed cross-reference row with a `last_verified` date. A reference-data owner approves it, or it's added automatically after two consistent confirmations. A correction that contradicts an existing row flags that row, which settles notes like "dup? Maria to confirm".
+- **Wording becomes rules.** Corrections are mined weekly for abbreviations and synonyms ("FP" for full port, "gal" for gallon, "hyd" for hydraulic). Spec rules are added for the product categories with the most overrides, such as the air filter and oil lines the Part 3 stress test missed.
+- **Every approved draft is a labeled example.** The labeled set grows as described in Evaluation. The review threshold is re-tuned monthly from error rates per confidence band.
+- **Customer memory.** Linking each customer's past orders resolves "same grease as last order" instead of flagging it.
+- **Regression gate.** A rule, synonym or cross-reference change ships only if precision on the labeled set doesn't drop. The system improves without silently getting worse.
+
+### With two more weeks
+
+- **Week 1, real data and coverage:**
+  - Pull about 200 past RFQs with their quotes and build the labeled set and a baseline.
+  - Add OCR or a vision model (US region) for photos and scanned PDFs, with the output flagged.
+  - Parse prose emails and HTML emails, and read attachments inside `.eml` files.
+  - Add a CSV reader on top of the table reader.
+- **Week 2, the loop and the launch:**
+  - Hook into the review UI or quoting system and capture corrections.
+  - Turn on cross-reference proposals and add customer order history.
+  - Try the LLM fallback on unparsed lines and thread changes, enabled only if it beats the rules on the labeled set.
+  - Build monitoring dashboards and alerts.
+  - Run a week in **shadow mode**: specialists quote as usual while the pipeline drafts in parallel, so precision, review rate and minutes saved are measured before anyone depends on it.
